@@ -1,5 +1,7 @@
 # 🦾 Smart Wheelchair (Gesture + Obstacle Detection)
 
+[**Project and demo guide**](docs/PROJECT_GUIDE.md)
+
 ## 🚀 Overview
 This project is a **gesture-controlled smart wheelchair** powered by **Jetson Nano** for hand gesture recognition and **Arduino** for motor + obstacle detection.  
 Users control the wheelchair with **hand gestures**. Built-in **ultrasonic sensors** ensure safety by preventing collisions.  
@@ -122,4 +124,3 @@ Debug conflicts (gesture vs. obstacle vs. motor).
 Prepare final project documentation (docs/ folder).
 
 Design system architecture diagrams + workflow charts.
-
