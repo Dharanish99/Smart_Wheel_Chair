@@ -158,7 +158,15 @@ python cnn_data_feature.py --demo
 
 ## Sample Outputs & Visual Evidence
 
-> **Note:** Both figures below are generated from the **synthetic sample dataset** (`data/sample_landmarks.csv`) for pipeline verification. They do not represent real-world human-subject benchmarks or Jetson/Arduino hardware trials.
+### Hardware Prototype Built
+
+![Smart Wheelchair 4-wheel hardware prototype chassis with ultrasonic sensors and motor controller connected to laptop](docs/assets/hardware_prototype.jpg)
+
+> **Prototype Context:** 4-wheel hardware chassis built by the team with front and side `HC-SR04` ultrasonic sensors, motor driver/controller electronics, and USB connection to a laptop running Python gesture landmark data. Note that the embedded Arduino/ultrasonic firmware and serial connection code are not committed in this repository (`main` contains the gesture-recognition ML software pipeline).
+
+### Synthetic Software Pipeline Verification
+
+> **Note:** Both charts below are generated from the **synthetic sample dataset** (`data/sample_landmarks.csv`) for offline pipeline verification. They do not represent real-world human-subject benchmarks or Jetson/Arduino hardware trials.
 
 ![Synthetic 21-landmark hand skeletons across the 6 gestures](docs/assets/sample_gestures_landmarks.png)
 
@@ -234,4 +242,4 @@ If you want to add real-world validation artifacts before showcasing the complet
 1. **Live webcam MediaPipe screenshot or short GIF** showing real hand landmarks and predicted overlay -> save to `docs/assets/live_webcam_demo.png` (or `.gif`) and embed under **Sample Outputs & Visual Evidence** in [`README.md`](README.md).
 2. **Real human-subject dataset metrics** (sample counts, lighting/distance conditions, validation accuracy, and latency) -> document in [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md) and update the benchmark note in [`README.md`](README.md).
 3. **Arduino + L298N + HC-SR04 wiring diagram and firmware sketches** -> commit under `hardware/motor-control/` and `hardware/obstacle-detection/` (or link from [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)).
-4. **Hardware bench-test photo / video & stop-latency check** (`< 30 cm` ultrasonic override with wheels off ground) -> save to `docs/assets/bench_test.jpg` and reference in [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md).
+4. **Bench-test stop-latency measurements / demo clip** (`< 30 cm` ultrasonic override verification alongside [`docs/assets/hardware_prototype.jpg`](docs/assets/hardware_prototype.jpg)) -> document results in [`docs/PROJECT_GUIDE.md`](docs/PROJECT_GUIDE.md).

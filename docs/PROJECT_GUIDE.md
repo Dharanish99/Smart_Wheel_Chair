@@ -11,10 +11,11 @@ This guide explains how to demonstrate and verify the implemented gesture-recogn
   - Confidence-filtered live webcam preview and offline CSV evaluation ([`real_time_tester.py`](../real_time_tester.py))
   - Experimental CNN tensor preparation ([`cnn_data_feature.py`](../cnn_data_feature.py))
   - Checked-in synthetic sample dataset ([`data/sample_landmarks.csv`](../data/sample_landmarks.csv)) and environment config template ([`config/example.env`](../config/example.env))
-- **Planned Hardware Integration (Outside Current Codebase):**
+- **Hardware Prototype & Planned Firmware Integration (Firmware Not Committed in `main`):**
+  - 4-wheel hardware prototype chassis with ultrasonic (`HC-SR04`) sensors and motor controller electronics (photo: [`docs/assets/hardware_prototype.jpg`](assets/hardware_prototype.jpg))
   - Jetson Nano deployment and FPS benchmarking
   - Serial link to Arduino motor controller (`L298N` + DC motors)
-  - Ultrasonic (`HC-SR04`) `< 30 cm` obstacle-override emergency stop
+  - Ultrasonic (`HC-SR04`) `< 30 cm` obstacle-override emergency stop firmware
 
 ## Safe Offline Demonstration Workflow
 
