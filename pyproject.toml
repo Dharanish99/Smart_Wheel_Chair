@@ -47,5 +47,6 @@ py-modules = [
 include = ["smart_wheelchair*"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-q"
