@@ -2,19 +2,11 @@
 
 [**Project and demo guide**](docs/PROJECT_GUIDE.md)
 
-## 🚀 Overview
-This project is a **gesture-controlled smart wheelchair** powered by **Jetson Nano** for hand gesture recognition and **Arduino** for motor + obstacle detection.  
-Users control the wheelchair with **hand gestures**. Built-in **ultrasonic sensors** ensure safety by preventing collisions.  
+## Overview
 
----
+This repository contains the gesture-recognition prototype for the Smart Wheelchair project. The tracked Python scripts collect gesture samples, extract features, train a classifier and preview predictions from a webcam.
 
-## 🛠 Features
-- 🎮 **Hand Gesture Control** (Forward, Backward, Left, Right, Stop)  
-- 🛑 **Obstacle Detection** with ultrasonic sensors  
-- ⚡ Real-time Jetson Nano + Arduino integration  
-- 🔒 Fail-safe Emergency Stop  
-
-
+The team design proposes a Jetson Nano, an Arduino motor controller and obstacle sensing. Those integration and emergency-stop plans still need supervised hardware verification.
 
 ## 👥 Team Roles
 
@@ -28,7 +20,7 @@ Users control the wheelchair with **hand gestures**. Built-in **ultrasonic senso
 
 ---
 
-## ⚙️ Tech Stack
+## Proposed hardware and software stack
 - **Hardware:** Jetson Nano, Arduino, Camera, Ultrasonic Sensors, L298N Motor Driver, DC Motors  
 - **Software:** Python (Mediapipe, OpenCV), Arduino C++  
 
