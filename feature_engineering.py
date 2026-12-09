@@ -1,91 +1,67 @@
-import pandas as pd
-import numpy as np
-import os
+"""Extract engineered geometric features from raw hand-landmark CSV data."""
 
-# --- Load the raw data ---
-DATA_FOLDER = 'data_collection'
-raw_data_path = os.path.join(DATA_FOLDER, 'landmark_data.csv')
+from __future__ import annotations
 
-# Ensure the file exists before attempting to read
-if not os.path.exists(raw_data_path):
-    print(f"Error: The file {raw_data_path} was not found.")
-    exit()
+import argparse
+from pathlib import Path
+import sys
 
-df = pd.read_csv(raw_data_path)
+from smart_wheelchair.config import Settings
+from smart_wheelchair.data import build_engineered_dataset
+from smart_wheelchair.features import create_engineered_features
 
-# --- CORRECTED: Convert all feature columns to numeric data types ---
-# This is the key fix for the TypeError
-feature_cols = df.columns.drop('label')
-df[feature_cols] = df[feature_cols].apply(pd.to_numeric, errors='coerce')
-# Drop any rows that might have non-numeric values after conversion
-df = df.dropna()
-df = df.reset_index(drop=True)
+__all__ = ["create_engineered_features", "main"]
 
-# --- Feature Engineering Logic ---
-def create_engineered_features(features_df):
-    engineered_features = []
-    
-    # Process each row (frame) of landmark data
-    for _, row in features_df.iterrows():
-        # Reshape 63 values (21 landmarks * 3 coords) into a 21x3 array
-        landmark_coords = row.values.reshape(21, 3)
-        
-        # --- Feature 1: Normalize Coordinates to a Reference Point ---
-        # The wrist (landmark 0) is a great reference point
-        wrist_coords = landmark_coords[0]
-        normalized_coords = landmark_coords - wrist_coords
-        
-        # --- Feature 2: Euclidean Distances from Reference Point ---
-        # Calculate distances from the wrist to all other 20 landmarks
-        distances_from_wrist = np.linalg.norm(normalized_coords[1:], axis=1)
-        
-        # --- Feature 3: Distances Between Key Fingertips ---
-        # This captures the overall hand shape (e.g., open vs. closed hand)
-        distances_fingertips = []
-        fingertip_indices = [4, 8, 12, 16, 20]
-        for i in range(len(fingertip_indices)):
-            for j in range(i + 1, len(fingertip_indices)):
-                dist = np.linalg.norm(normalized_coords[fingertip_indices[i]] - normalized_coords[fingertip_indices[j]])
-                distances_fingertips.append(dist)
 
-        # --- Feature 4: Finger Angles (Vector-based) ---
-        # This captures the pose of each finger (e.g., straight, bent)
-        finger_angles = []
-        # Define the finger segments using landmark indices
-        finger_segments = [(0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (0, 9, 10, 11, 12), (0, 13, 14, 15, 16), (0, 17, 18, 19, 20)]
-        
-        for segment in finger_segments:
-            # Create vectors for each segment of the finger
-            for i in range(1, len(segment) - 1):
-                # Vector from proximal joint to middle joint
-                v1 = normalized_coords[segment[i]] - normalized_coords[segment[i-1]]
-                # Vector from middle joint to distal joint
-                v2 = normalized_coords[segment[i+1]] - normalized_coords[segment[i]]
-                
-                # Calculate the angle between the two vectors
-                angle = np.degrees(np.arccos(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6))) # 1e-6 for stability
-                finger_angles.append(angle)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Compute 45 wrist/fingertip/angle features from landmark CSV."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help="Input raw landmark CSV (default: data_collection/landmark_data.csv).",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Output engineered CSV path (default: data_collection/engineered_data.csv).",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Read from the checked-in synthetic sample dataset (data/sample_landmarks.csv).",
+    )
+    return parser
 
-        # --- Combine all features into a single list ---
-        all_features = np.concatenate([
-            distances_from_wrist,
-            distances_fingertips,
-            finger_angles
-        ]).tolist()
 
-        engineered_features.append(all_features)
-        
-    return pd.DataFrame(engineered_features)
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        settings = Settings.from_env()
+        input_csv = (
+            settings.sample_landmarks_path
+            if args.demo
+            else (args.input if args.input is not None else settings.raw_landmarks_path)
+        )
+        output_csv = (
+            args.output if args.output is not None else settings.engineered_features_path
+        )
 
-# --- Run the feature engineering ---
-print("Engineering advanced features...")
-# Pass the features dataframe without the 'label' column
-engineered_df = create_engineered_features(df.drop('label', axis=1))
+        print("Engineering advanced features...")
+        engineered_df = build_engineered_dataset(input_csv, output_csv)
+        print(
+            f"Saved {len(engineered_df)} samples ({engineered_df.shape[1] - 1} features) "
+            f"to {output_csv}"
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
-# --- Add labels back to the new dataframe ---
-engineered_df['label'] = df['label']
 
-# --- Save the engineered features to a new file ---
-engineered_data_path = os.path.join(DATA_FOLDER, 'engineered_data.csv')
-engineered_df.to_csv(engineered_data_path, index=False, header = False)
-print(f"Advanced engineered features saved to {engineered_data_path}")
+if __name__ == "__main__":
+    raise SystemExit(main())

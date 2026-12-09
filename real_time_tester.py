@@ -1,119 +1,117 @@
-import cv2
-import mediapipe as mp
-import numpy as np
-import joblib
-import pandas as pd
-import os
+"""Evaluate trained gesture model via webcam preview or offline landmark CSV."""
 
-# --- Load the trained model and labels ---
-MODEL_FILE = os.path.join('trained_model', 'gesture_model.joblib')
-if not os.path.exists(MODEL_FILE):
-    print(f"Error: The model file was not found at {MODEL_FILE}. Please check the path.")
-    exit()
+from __future__ import annotations
 
-model = joblib.load(MODEL_FILE)
+import argparse
+import json
+from pathlib import Path
+import sys
 
-# Define your gestures/labels in the exact same order as you trained them
-LABELS = ['forward', 'stop', 'help', 'water', 'turn_left', 'turn_right']
-label_map = {i: label for i, label in enumerate(LABELS)}
+from smart_wheelchair.config import Settings
+from smart_wheelchair.features import create_engineered_features
+from smart_wheelchair.inference import evaluate_landmark_csv, run_webcam_tester
 
-# --- Feature Engineering Logic (must be the same as the training script) ---
-def create_engineered_features(landmarks):
-    # Reshape the 63 values (21 landmarks * 3 coords) into a 21x3 array
-    landmark_coords = landmarks.reshape(21, 3) 
-    
-    # Feature 1: Normalize Coordinates to a Reference Point (Wrist)
-    wrist_coords = landmark_coords[0]
-    normalized_coords = landmark_coords - wrist_coords
-    
-    # Feature 2: Euclidean Distances from Reference Point
-    distances_from_wrist = np.linalg.norm(normalized_coords[1:], axis=1)
-    
-    # Feature 3: Distances Between Key Fingertips
-    distances_fingertips = []
-    fingertip_indices = [4, 8, 12, 16, 20]
-    for i in range(len(fingertip_indices)):
-        for j in range(i + 1, len(fingertip_indices)):
-            dist = np.linalg.norm(normalized_coords[fingertip_indices[i]] - normalized_coords[fingertip_indices[j]])
-            distances_fingertips.append(dist)
+__all__ = ["create_engineered_features", "main"]
 
-    # Feature 4: Finger Angles (Vector-based)
-    finger_angles = []
-    finger_segments = [(0, 1, 2, 3, 4), (0, 5, 6, 7, 8), (0, 9, 10, 11, 12), (0, 13, 14, 15, 16), (0, 17, 18, 19, 20)]
-    
-    for segment in finger_segments:
-        for i in range(1, len(segment) - 1):
-            v1 = normalized_coords[segment[i]] - normalized_coords[segment[i-1]]
-            v2 = normalized_coords[segment[i+1]] - normalized_coords[segment[i]]
-            angle = np.degrees(np.arccos(np.dot(v1, v2) / (np.linalg.norm(v1) * np.linalg.norm(v2) + 1e-6)))
-            finger_angles.append(angle)
 
-    # Combine all features into a single list
-    all_features = np.concatenate([
-        distances_from_wrist,
-        distances_fingertips,
-        finger_angles
-    ]).tolist()
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Run live webcam gesture recognition or offline CSV evaluation."
+    )
+    parser.add_argument(
+        "--model",
+        type=Path,
+        default=None,
+        help="Path to trained joblib model (default: trained_model/gesture_model.joblib).",
+    )
+    parser.add_argument(
+        "--confidence",
+        type=float,
+        default=None,
+        help="Minimum prediction confidence threshold in [0, 1] (default: 0.7).",
+    )
+    parser.add_argument(
+        "--camera-index",
+        type=int,
+        default=None,
+        help="OpenCV camera index for live webcam mode (default: 0).",
+    )
+    parser.add_argument(
+        "--input-csv",
+        type=Path,
+        default=None,
+        help="Run offline evaluation on a raw landmark CSV instead of opening a webcam.",
+    )
+    parser.add_argument(
+        "--demo",
+        action="store_true",
+        help="Run offline evaluation on the synthetic sample dataset (data/sample_landmarks.csv).",
+    )
+    parser.add_argument(
+        "--json",
+        action="store_true",
+        help="Print offline evaluation summary as JSON.",
+    )
+    return parser
 
-    return np.array(all_features).reshape(1, -1) # Reshape for the model's prediction
 
-# --- MediaPipe and OpenCV Setup ---
-mp_hands = mp.solutions.hands
-hands = mp_hands.Hands(
-    static_image_mode=False,
-    max_num_hands=1,
-    min_detection_confidence=0.5,
-    min_tracking_confidence=0.5
-)
-mp_drawing = mp.solutions.drawing_utils
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        settings = Settings.from_env()
+        model_path = args.model if args.model is not None else settings.model_path
+        confidence = (
+            args.confidence
+            if args.confidence is not None
+            else settings.confidence_threshold
+        )
+        camera_index = (
+            args.camera_index if args.camera_index is not None else settings.camera_index
+        )
 
-cap = cv2.VideoCapture(0)
-if not cap.isOpened():
-    print("Error: Could not open webcam.")
-    exit()
-
-print("Live testing is active. Perform a gesture in front of the camera.")
-print("Press 'q' to quit.")
-
-while True:
-    ret, frame = cap.read()
-    if not ret:
-        break
-
-    frame = cv2.flip(frame, 1)
-    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    rgb_frame.flags.writeable = False
-
-    results = hands.process(rgb_frame)
-    rgb_frame.flags.writeable = True
-
-    if results.multi_hand_landmarks:
-        for hand_landmarks in results.multi_hand_landmarks:
-            mp_drawing.draw_landmarks(frame, hand_landmarks, mp_hands.HAND_CONNECTIONS)
-            
-            # --- Extract landmarks and predict ---
-            landmarks = np.array([[lmk.x, lmk.y, lmk.z] for lmk in hand_landmarks.landmark]).flatten()
-            engineered_features = create_engineered_features(landmarks)
-            
-            prediction_prob = model.predict_proba(engineered_features)[0]
-            prediction_label = model.predict(engineered_features)[0]
-            
-            # --- Display the prediction ---
-            confidence = np.max(prediction_prob)
-            
-            if confidence > 0.7: # Only show prediction if confidence is high
-                predicted_label = prediction_label
-                cv2.putText(frame, f"Gesture: {predicted_label} ({confidence*100:.2f}%)", (10, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0, 255, 0), 2)
+        offline_csv = (
+            settings.sample_landmarks_path if args.demo else args.input_csv
+        )
+        if offline_csv is not None:
+            summary = evaluate_landmark_csv(
+                model_path=model_path,
+                csv_path=offline_csv,
+                confidence_threshold=confidence,
+            )
+            if args.json:
+                print(json.dumps(summary, indent=2))
             else:
-                cv2.putText(frame, "Waiting for a gesture...", (10, 30),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 0, 0), 2)
+                print(
+                    f"Offline evaluation on {summary['csv_path']} "
+                    f"({summary['total_samples']} samples):"
+                )
+                print(
+                    f"  Accepted predictions (>= {confidence:.2f}): "
+                    f"{summary['accepted_samples']}/{summary['total_samples']}"
+                )
+                print(f"  Overall accuracy:  {summary['overall_accuracy'] * 100:.2f}%")
+                print(f"  Accepted accuracy: {summary['accepted_accuracy'] * 100:.2f}%")
+                predictions = summary["predictions"]
+                print("\nSample predictions (first 6):")
+                for item in predictions[:6]:
+                    print(
+                        f"  row={item['row_index']:>3} true={item['true_label']:<10} "
+                        f"pred={item['predicted_label']:<10} "
+                        f"conf={item['confidence']:.3f} intent={item['intent_code']}"
+                    )
+            return 0
 
-    cv2.imshow('Real-Time Gesture Tester', frame)
+        run_webcam_tester(
+            model_path=model_path,
+            confidence_threshold=confidence,
+            camera_index=camera_index,
+        )
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
-    if cv2.waitKey(1) & 0xFF == ord('q'):
-        break
 
-cap.release()
-cv2.destroyAllWindows()
-print("Live testing finished.")
+if __name__ == "__main__":
+    raise SystemExit(main())

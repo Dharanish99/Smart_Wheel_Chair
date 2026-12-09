@@ -1,0 +1,5 @@
+-r requirements-core.txt
+opencv-python>=4.8,<5
+# MediaPipe 0.10.x supports Python 3.10-3.12 and requires protobuf<5 for clean imports.
+mediapipe>=0.10.14,<0.11; python_version < "3.13"
+protobuf>=4.25.3,<5; python_version < "3.13"

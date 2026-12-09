@@ -1,53 +1,110 @@
-import pandas as pd
-import joblib
-from sklearn.model_selection import train_test_split
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.metrics import accuracy_score, confusion_matrix
-import os
+"""Train and evaluate the RandomForest hand-gesture classifier."""
 
-# --- Load the engineered data ---
-DATA_FOLDER = 'data_collection'
-engineered_data_path = os.path.join(DATA_FOLDER, 'engineered_data.csv')
+from __future__ import annotations
 
-if not os.path.exists(engineered_data_path):
-    print(f"Error: The engineered data file was not found at {engineered_data_path}.")
-    exit()
+import argparse
+from pathlib import Path
+import sys
 
-df = pd.read_csv(engineered_data_path)
+from smart_wheelchair.config import Settings
+from smart_wheelchair.training import train_gesture_model
 
-# --- Prepare data for training ---
-X = df.drop('label', axis=1) # Features
-y = df['label'] # Target labels
 
-# --- Split the data into training and testing sets ---
-# 80% of the data is for training, 20% for testing
-X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Train a RandomForestClassifier on engineered hand-landmark features."
+    )
+    parser.add_argument(
+        "--input",
+        type=Path,
+        default=None,
+        help="Engineered feature CSV path (default: data_collection/engineered_data.csv).",
+    )
+    parser.add_argument(
+        "--model-out",
+        type=Path,
+        default=None,
+        help="Destination joblib model path (default: trained_model/gesture_model.joblib).",
+    )
+    parser.add_argument(
+        "--metrics-out",
+        type=Path,
+        default=None,
+        help="Destination JSON metrics path (default: trained_model/metrics.json).",
+    )
+    parser.add_argument(
+        "--no-metrics",
+        action="store_true",
+        help="Skip writing the evaluation metrics JSON file.",
+    )
+    parser.add_argument(
+        "--test-size",
+        type=float,
+        default=0.2,
+        help="Validation split fraction between 0 and 1 (default: 0.2).",
+    )
+    parser.add_argument(
+        "--n-estimators",
+        type=int,
+        default=100,
+        help="Number of RandomForest trees (default: 100).",
+    )
+    parser.add_argument(
+        "--random-state",
+        type=int,
+        default=42,
+        help="Random seed for split and model training (default: 42).",
+    )
+    return parser
 
-# --- Initialize and train the model ---
-print("Training the RandomForestClassifier model...")
-# n_estimators=100 means the model will build 100 decision trees
-# n_jobs=-1 tells it to use all available CPU cores for faster training
-model = RandomForestClassifier(n_estimators=100, random_state=42, n_jobs=-1)
-model.fit(X_train, y_train)
-print("Training complete.")
 
-# --- Evaluate the model ---
-print("Evaluating the model...")
-y_pred = model.predict(X_test)
+def main(argv: list[str] | None = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    try:
+        settings = Settings.from_env()
+        input_csv = (
+            args.input if args.input is not None else settings.engineered_features_path
+        )
+        model_path = args.model_out if args.model_out is not None else settings.model_path
+        metrics_path = (
+            None
+            if args.no_metrics
+            else (
+                args.metrics_out
+                if args.metrics_out is not None
+                else model_path.parent / "metrics.json"
+            )
+        )
 
-accuracy = accuracy_score(y_test, y_pred)
-conf_matrix = confusion_matrix(y_test, y_pred)
+        print("Training the RandomForestClassifier model...")
+        result = train_gesture_model(
+            engineered_csv=input_csv,
+            model_path=model_path,
+            metrics_path=metrics_path,
+            test_size=args.test_size,
+            random_state=args.random_state,
+            n_estimators=args.n_estimators,
+        )
+        print(
+            f"Training complete ({result.train_samples} train / "
+            f"{result.test_samples} test samples)."
+        )
+        print(f"\nModel Accuracy: {result.accuracy * 100:.2f}%")
+        print("\nClassification Report:")
+        print(result.classification_report_text)
+        print("Classes:", result.classes)
+        print("Confusion Matrix:")
+        for row in result.confusion_matrix:
+            print(row)
+        print(f"\nTrained model saved to {result.model_path}")
+        if result.metrics_path is not None:
+            print(f"Evaluation metrics saved to {result.metrics_path}")
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    return 0
 
-print(f"\nModel Accuracy: {accuracy * 100:.2f}%")
-print("\nConfusion Matrix:")
-print(conf_matrix)
 
-# --- Save the trained model ---
-MODEL_DIR = 'trained_model'
-if not os.path.exists(MODEL_DIR):
-    os.makedirs(MODEL_DIR)
-
-MODEL_FILE = os.path.join(MODEL_DIR, 'gesture_model.joblib')
-joblib.dump(model, MODEL_FILE)
-
-print(f"\nTrained model saved to {MODEL_FILE}")
+if __name__ == "__main__":
+    raise SystemExit(main())
